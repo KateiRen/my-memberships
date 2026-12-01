@@ -284,14 +284,20 @@ function cardCollectionHtml(cards: Card[], nearby = false): string {
 function membershipCardHtml(card: Card, nearby = false): string {
   const heading = cardDisplay === 'standard' ? 'h3' : 'h4';
   const title = `<${heading}>${escape(card.name)}</${heading}>`;
+  const luminance = [0.2126, 0.7152, 0.0722].reduce((sum, weight, index) => {
+    const offset = 1 + index * 2;
+    const channel = parseInt(card.colors[0].slice(offset, offset + 2), 16) / 255;
+    return sum + weight * (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+  }, 0);
+  const titleColor = luminance > 0.179 ? '#000000' : '#ffffff';
   const content = cardDisplay === 'compact' ? title : cardDisplay === 'list' ? `
       <span class="list-card-art" aria-hidden="true">${icon('bag')}</span>
       <div class="list-card-caption">${title}</div>` : `
       <div class="card-art">
         <span class="card-emblem">${icon('bag')}</span>
-        <span class="card-monogram" aria-hidden="true">${escape(Array.from(card.name)[0] ?? '')}</span>
+        <div class="card-name" style="color:${titleColor}">${title}</div>
       </div>
-      <div class="card-caption"><div>${title}${nearby ? `<span class="nearby-badge">${icon('pin')}${escape(t('nearbyCard'))}</span>` : ''}<p class="mono">•••• ${escape(card.number.slice(-4))}</p></div><span class="card-open" aria-hidden="true">↗</span></div>`;
+      <div class="card-caption"><div>${nearby ? `<span class="nearby-badge">${icon('pin')}${escape(t('nearbyCard'))}</span>` : ''}<p class="mono preserve-lines">${escape(card.number)}</p></div><span class="card-open" aria-hidden="true">↗</span></div>`;
   return `<a href="#card/${escape(card.id)}" data-route="card/${escape(card.id)}" aria-label="${escape(t('openCard'))}: ${escape(card.name)}" class="${cardDisplay === 'list' ? 'list-card' : `membership-card ${cardDisplay === 'compact' ? 'compact-card' : ''}`}" style="--color-one:${card.colors[0]};--color-two:${card.colors[1]}">${content}</a>`;
 }
 function renderList(): void {

@@ -180,6 +180,91 @@ async function restoreCards(page: Page, cards: Card[]): Promise<void> {
   await expect(page.getByRole('button', { name: 'Replace wallet', exact: true })).toHaveCount(0);
 }
 
+test('all wallet views preserve ID-1 proportions and circular corners at every size', async ({ page }) => {
+  await mockLocation(page, 'granted');
+  page.on('dialog', (dialog) => dialog.accept());
+  await restoreCards(page, [
+    locatedCard('Alpha', 52.52),
+    { ...locatedCard('Beta'), name: 'Long name '.repeat(10), number: '0'.repeat(200) },
+  ]);
+  for (const view of ['standard', 'compact', 'list']) {
+    await page.getByRole('combobox', { name: 'Wallet display' }).selectOption(view);
+    await expect(page.getByRole('combobox', { name: 'Wallet display' })).toBeEnabled();
+    await page.getByRole('link', { name: 'My wallet', exact: true }).click();
+    await expect(page.locator('#nearby-cards')).toBeVisible();
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      for (const fontSize of ['100%', '200%']) {
+        await page.evaluate((size) => { document.documentElement.style.fontSize = size; }, fontSize);
+        const outlines = page.locator('.membership-card, .list-card-art');
+        await expect(outlines).toHaveCount(3);
+        const geometry = await outlines.evaluateAll((elements) => elements.map((element) => {
+          const box = element.getBoundingClientRect();
+          const style = getComputedStyle(element);
+          const radii = [style.borderTopLeftRadius, style.borderTopRightRadius,
+            style.borderBottomLeftRadius, style.borderBottomRightRadius].map((radius) => {
+            const [horizontal, vertical = horizontal] = radius.split(' ');
+            const pixels = (value: string, dimension: number) =>
+              value.endsWith('%') ? parseFloat(value) / 100 * dimension : parseFloat(value);
+            return [pixels(horizontal!, box.width), pixels(vertical!, box.height)];
+          });
+          return { width: box.width, height: box.height, radii };
+        }));
+        for (const outline of geometry) {
+          expect(Math.abs(outline.height - outline.width * 53.98 / 85.60)).toBeLessThan(0.1);
+          for (const [horizontal, vertical] of outline.radii) {
+            expect(Math.abs(horizontal! - outline.width * 3.18 / 85.60)).toBeLessThan(0.1);
+            expect(Math.abs(vertical! - horizontal!)).toBeLessThan(0.1);
+          }
+        }
+        expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+      }
+    }
+    await page.evaluate(() => { document.documentElement.style.fontSize = '100%'; });
+    await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  }
+});
+
+test('large cards show full numbers and contrasting names instead of initials', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  const cards = ['#ffffff', '#000000', '#777777'].map((color, index) => ({
+    ...locatedCard(`Card ${index} & ${'Long name '.repeat(8)}`),
+    id: `card-${index}`,
+    number: '000123456789012345678901234567890',
+    colors: [color, '#ff0000'] as [string, string],
+  }));
+  await restoreCards(page, cards);
+  await page.getByRole('link', { name: 'My wallet', exact: true }).click();
+  await expect(page.locator('.card-monogram')).toHaveCount(0);
+  for (const card of cards) {
+    const preview = page.getByRole('link', { name: `Open card: ${card.name}`, exact: true });
+    await expect(preview.locator('.card-art h3')).toHaveText(card.name);
+    await expect(preview.locator('.card-caption .mono')).toHaveText(card.number);
+    const result = await preview.locator('.card-name').evaluate((element) => {
+      const style = getComputedStyle(element);
+      const luminance = (color: string) => {
+        const channels = color.match(/\d+/g);
+        if (!channels) throw new Error(`Invalid computed color: ${color}`);
+        return channels.slice(0, 3).reduce((sum, value, index) => {
+          const channel = Number(value) / 255;
+          return sum + [0.2126, 0.7152, 0.0722][index]! *
+            (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
+        }, 0);
+      };
+      const foreground = luminance(style.color);
+      const background = luminance(style.backgroundColor);
+      return {
+        contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+        fits: element.scrollWidth <= element.clientWidth && element.clientHeight > 0,
+        pageFits: document.documentElement.scrollWidth <= window.innerWidth,
+      };
+    });
+    expect(result.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(result.fits).toBe(true);
+    expect(result.pageFits).toBe(true);
+  }
+});
+
 test('brand colors follow new-card names, persist after saving, and work offline', async ({ page, context }) => {
   await page.goto('./#new');
   const name = page.getByRole('textbox', { name: 'Card name', exact: true });
@@ -298,7 +383,7 @@ test('compact previews persist offline, use exactly the brand colors, and keep c
   await display.selectOption('standard');
   await expect(display).toBeEnabled();
   await page.getByRole('link', { name: 'My wallet', exact: true }).click();
-  await expect(page.locator('#all-cards .card-caption h3')).toHaveText(['Alpha', 'Beta']);
+  await expect(page.locator('#all-cards .card-art h3')).toHaveText(['Alpha', 'Beta']);
   await page.reload();
   await expect(page.locator('.compact-card')).toHaveCount(0);
 });
@@ -373,10 +458,10 @@ test('large cards hide categories and category filters while category search wor
   await expect(page.locator('.card-category, .category-heading, .category-filters')).toHaveCount(0);
   await expect(page.getByText('Shopping & Rewards', { exact: true })).toHaveCount(0);
   await page.getByRole('searchbox').fill('REWARDS');
-  await expect(page.locator('#all-cards .card-caption h3')).toHaveText(['Alpha']);
-  await expect(page.locator('#nearby-cards .card-caption h3')).toHaveText(['Alpha']);
+  await expect(page.locator('#all-cards .card-art h3')).toHaveText(['Alpha']);
+  await expect(page.locator('#nearby-cards .card-art h3')).toHaveText(['Alpha']);
   await page.getByRole('searchbox').fill('travel');
-  await expect(page.locator('#all-cards .card-caption h3')).toHaveText(['Beta']);
+  await expect(page.locator('#all-cards .card-art h3')).toHaveText(['Beta']);
   await expect(page.locator('#nearby-cards')).toHaveCount(0);
 });
 
