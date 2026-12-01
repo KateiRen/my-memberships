@@ -1,4 +1,4 @@
-import { code128, code39, ean13, ean8, qrcode, azteccode, drawingSVG } from 'bwip-js/browser';
+import { code128, code39, ean13, ean8, qrcode, azteccode, drawingSVG } from 'bwip-js/generic';
 
 export const FORMATS = ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode'] as const;
 export type BarcodeFormat = typeof FORMATS[number];
