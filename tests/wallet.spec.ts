@@ -245,7 +245,7 @@ test('startup shows a large app icon before JavaScript loads', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Your cards' })).toBeVisible();
 });
 
-test('large cards show full numbers and centered top-left names beside top-right emblems', async ({ page }) => {
+test('large cards show full numbers and unfilled left-aligned names beside top-right emblems', async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
   const cards = ['#ffffff', '#000000', '#777777'].map((color, index) => ({
     ...locatedCard(`Card ${index} & ${'Long name '.repeat(8)}`),
@@ -262,24 +262,15 @@ test('large cards show full numbers and centered top-left names beside top-right
     await expect(preview.locator('.card-caption .mono')).toHaveText(card.number);
     const result = await preview.locator('.card-name').evaluate((element) => {
       const style = getComputedStyle(element);
-      const luminance = (color: string) => {
-        const channels = color.match(/\d+/g);
-        if (!channels) throw new Error(`Invalid computed color: ${color}`);
-        return channels.slice(0, 3).reduce((sum, value, index) => {
-          const channel = Number(value) / 255;
-          return sum + [0.2126, 0.7152, 0.0722][index]! *
-            (channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4);
-        }, 0);
-      };
-      const foreground = luminance(style.color);
-      const background = luminance(style.backgroundColor);
       return {
-        contrast: (Math.max(foreground, background) + 0.05) / (Math.min(foreground, background) + 0.05),
+        color: style.color,
+        background: style.backgroundColor,
         fits: element.scrollWidth <= element.clientWidth && element.clientHeight > 0,
         pageFits: document.documentElement.scrollWidth <= window.innerWidth,
       };
     });
-    expect(result.contrast).toBeGreaterThanOrEqual(4.5);
+    expect(result.color).toBe(card.colors[0] === '#000000' ? 'rgb(255, 255, 255)' : 'rgb(0, 0, 0)');
+    expect(result.background).toBe('rgba(0, 0, 0, 0)');
     expect(result.fits).toBe(true);
     expect(result.pageFits).toBe(true);
     const layout = await preview.locator('.card-art').evaluate((element) => {
@@ -294,7 +285,54 @@ test('large cards show full numbers and centered top-left names beside top-right
         nameBeforeEmblem: nameBox.right <= emblem.left,
       };
     });
-    expect(layout).toEqual({ alignment: 'center', sameTop: 0, rightGap: 14, nameBeforeEmblem: true });
+    expect(layout).toEqual({ alignment: 'left', sameTop: 0, rightGap: 14, nameBeforeEmblem: true });
+  }
+});
+
+test('small cards and color previews scale the large-card arcs without covering names', async ({ page }) => {
+  page.on('dialog', (dialog) => dialog.accept());
+  await restoreCards(page, [locatedCard('Alpha')]);
+  const decoration = async (selector: string) => page.locator(selector).first().evaluate((element) => {
+    const style = getComputedStyle(element);
+    const arcs = getComputedStyle(element, '::after');
+    const contentWidth = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+    return {
+      content: arcs.content,
+      width: parseFloat(arcs.width) / contentWidth,
+      height: parseFloat(arcs.height) / contentWidth,
+      top: parseFloat(arcs.top) / contentWidth,
+      right: parseFloat(arcs.right) / contentWidth,
+      radius: arcs.borderRadius,
+      shadow: arcs.boxShadow,
+      pointerEvents: arcs.pointerEvents,
+      overflow: style.overflow,
+    };
+  });
+  await page.getByRole('link', { name: 'My wallet', exact: true }).click();
+  const large = await decoration('.card-art');
+  await page.getByRole('link', { name: 'Settings', exact: true }).click();
+  await page.getByRole('combobox', { name: 'Wallet display' }).selectOption('compact');
+  await expect(page.getByRole('combobox', { name: 'Wallet display' })).toBeEnabled();
+  await page.getByRole('link', { name: 'My wallet', exact: true }).click();
+  for (const selector of ['.compact-card', '#color-preview']) {
+    if (selector === '#color-preview') {
+      await page.getByRole('link', { name: 'Open card: Alpha', exact: true }).click();
+      await page.getByRole('button', { name: 'Edit', exact: true }).click();
+    }
+    for (const width of [320, 390, 1024]) {
+      await page.setViewportSize({ width, height: 900 });
+      const small = await decoration(selector);
+      expect(small.content).toBe('""');
+      expect(small.shadow).not.toBe('none');
+      expect(small.radius).toBe('50%');
+      expect(small.pointerEvents).toBe('none');
+      expect(small.overflow).toBe('hidden');
+      for (const dimension of ['width', 'height', 'top', 'right'] as const) {
+        expect(small[dimension]).toBeCloseTo(large[dimension], 2);
+      }
+      await expect(page.locator(`${selector} h4`).first()).toHaveCSS('z-index', '1');
+      expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+    }
   }
 });
 
