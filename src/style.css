@@ -55,7 +55,8 @@ main { max-width: 920px; min-height: calc(100dvh - 220px); margin: 0 auto; paddi
 input::placeholder, textarea::placeholder { color: #737b72; opacity: 1; }
 .card-grid { display: grid; grid-template-columns: minmax(0, 1fr); gap: 18px; }
 .card-grid.compact-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
-.membership-card.compact-card { display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; border: 0; background: var(--color-one); color: var(--color-two); }
+.membership-card.compact-card { display: flex; align-items: center; justify-content: center; padding: 12px; text-align: center; border: 0; color: var(--color-two); }
+.card-art, .membership-card.compact-card { background: linear-gradient(125deg, var(--color-one) 0%, var(--color-one) 35%, var(--color-two) 140%); }
 .compact-card h4 { overflow-wrap: anywhere; max-height: 100%; overflow: auto; }
 .category-section + .category-section { margin-top: 24px; }
 .category-heading { display: flex; align-items: center; gap: 12px; margin-bottom: 12px; overflow-wrap: anywhere; }
@@ -73,10 +74,10 @@ input::placeholder, textarea::placeholder { color: #737b72; opacity: 1; }
 .membership-card, .list-card-art { aspect-ratio: 85.60 / 53.98; border-radius: calc(100% * 3.18 / 85.60) / calc(100% * 3.18 / 53.98); }
 .membership-card { display: grid; grid-template-rows: minmax(0, 1fr) minmax(0, 30%); align-self: start; min-width: 0; min-height: 0; border: 1px solid var(--line); background: #fff; overflow: hidden; box-shadow: 0 4px 14px #183c3405; }
 .membership-card:hover { box-shadow: 0 7px 25px #183c3410; }
-.card-art { min-height: 0; position: relative; overflow: hidden; padding: 14px; display: flex; flex-direction: column; gap: 8px; justify-content: space-between; align-items: flex-start; background: linear-gradient(125deg, var(--color-one) 0%, var(--color-one) 35%, var(--color-two) 140%); }
+.card-art { min-height: 0; position: relative; overflow: hidden; padding: 14px; display: flex; gap: 8px; align-items: flex-start; }
 .card-art::after { content: ''; position: absolute; width: 240px; height: 240px; border: 1px solid #ffffff50; border-radius: 50%; top: -145px; right: -25px; box-shadow: 0 0 0 30px #ffffff12, 0 0 0 62px #ffffff0c; }
 .card-emblem { display: grid; place-items: center; flex-shrink: 0; border-radius: 12px; width: 39px; height: 39px; background: #fff; color: #183c34; z-index: 1; }
-.card-name { position: relative; z-index: 1; min-height: 0; max-width: 100%; overflow: auto; padding: 4px 8px; border-radius: 8px; background: var(--color-one); }
+.card-name { position: relative; z-index: 1; flex: 1; min-width: 0; min-height: 0; max-height: 100%; overflow: auto; padding: 4px 8px; border-radius: 8px; background: var(--color-one); text-align: center; }
 .card-name h3 { font-size: 1.25rem; line-height: 1.35; overflow-wrap: anywhere; }
 .card-caption { display: flex; align-items: center; justify-content: space-between; padding: 8px 16px; gap: 15px; min-height: 0; }
 .card-caption > div { min-width: 0; max-height: 100%; overflow: auto; }
@@ -129,6 +130,9 @@ footer { display: flex; align-items: center; justify-content: center; padding: 2
 .field input[readonly] { background: #eef1eb; color: #586454; }
 .field-pair { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 13px; }
 .field-pair .field { margin-top: 0; margin-bottom: 0; }
+.color-controls { grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: end; }
+.color-controls .icon-button { margin-bottom: 4px; }
+.color-preview { width: min(100%, 240px); margin: 18px auto 0; }
 .muted, .hint { color: var(--muted); }
 .editor > .muted { font-size: .8rem; margin-bottom: 16px; }
 .hint { font-size: .75rem !important; line-height: 1.6; margin-top: 12px; }

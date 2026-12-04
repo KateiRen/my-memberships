@@ -34,7 +34,7 @@ let brandsLoading: Promise<void> | undefined;
 let stopCamera: (() => void) | undefined;
 const t = (key: MessageKey) => translate(language, key);
 const escape = (value: string | number) => String(value).replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char] ?? char);
-const icon = (name: 'wallet' | 'plus' | 'search' | 'settings' | 'arrow' | 'bag' | 'shield' | 'pin') => {
+const icon = (name: 'wallet' | 'plus' | 'search' | 'settings' | 'arrow' | 'bag' | 'shield' | 'pin' | 'swap') => {
   const paths = {
     wallet: '<rect x="3" y="5" width="18" height="15" rx="3"/><path d="M3 9h18m-5 5h5M7 5V3h11v2"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
@@ -44,6 +44,7 @@ const icon = (name: 'wallet' | 'plus' | 'search' | 'settings' | 'arrow' | 'bag' 
     bag: '<path d="M5 8h14l1 13H4L5 8Z"/><path d="M8 8V6a4 4 0 0 1 8 0v2"/>',
     shield: '<path d="m12 3 8 3v6c0 5-8 9-8 9s-8-4-8-9V6l8-3Z"/><path d="m8 12 3 3 5-6"/>',
     pin: '<path d="M19 10c0 5-7 11-7 11S5 15 5 10a7 7 0 1 1 14 0Z"/><circle cx="12" cy="10" r="2.5"/>',
+    swap: '<path d="M3 12h18M7 8l-4 4 4 4m10-8 4 4-4 4"/>',
   };
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
 };
@@ -294,8 +295,8 @@ function membershipCardHtml(card: Card, nearby = false): string {
       <span class="list-card-art" aria-hidden="true">${icon('bag')}</span>
       <div class="list-card-caption">${title}</div>` : `
       <div class="card-art">
-        <span class="card-emblem">${icon('bag')}</span>
         <div class="card-name" style="color:${titleColor}">${title}</div>
+        <span class="card-emblem">${icon('bag')}</span>
       </div>
       <div class="card-caption"><div>${nearby ? `<span class="nearby-badge">${icon('pin')}${escape(t('nearbyCard'))}</span>` : ''}<p class="mono preserve-lines">${escape(card.number)}</p></div><span class="card-open" aria-hidden="true">↗</span></div>`;
   return `<a href="#card/${escape(card.id)}" data-route="card/${escape(card.id)}" aria-label="${escape(t('openCard'))}: ${escape(card.name)}" class="${cardDisplay === 'list' ? 'list-card' : `membership-card ${cardDisplay === 'compact' ? 'compact-card' : ''}`}" style="--color-one:${card.colors[0]};--color-two:${card.colors[1]}">${content}</a>`;
@@ -339,10 +340,13 @@ function renderEditor(card?: Card): void {
         ${field('category', 'category', card?.category ?? '', `maxlength="60" list="categories" placeholder="${escape(t('categoryPlaceholder'))}"`)}
         <datalist id="categories">${[...new Set(snapshot.cards.map((item) => item.category).filter(Boolean))].sort().map((category) => `<option value="${escape(category)}"></option>`).join('')}</datalist>
       </section>
-      <section class="panel"><h2>${escape(t('colors'))}</h2><div class="field-pair">
+      <section class="panel"><h2>${escape(t('colors'))}</h2><div class="field-pair color-controls">
         ${field('color-one', 'primaryColor', colors[0], 'type="color" required')}
+        ${button('swap-colors', icon('swap'), 'icon-button', `aria-label="${escape(t('swapColors'))}" title="${escape(t('swapColors'))}"`)}
         ${field('color-two', 'secondaryColor', colors[1], 'type="color" required')}
-      </div><p id="brand-status" class="hint" aria-live="polite"></p></section>
+      </div><p id="brand-status" class="hint" aria-live="polite"></p>
+        <div id="color-preview" class="membership-card compact-card color-preview" role="img" aria-label="${escape(t('colorPreview'))}" style="--color-one:${colors[0]};--color-two:${colors[1]}"><h4>${escape(card?.name || t('name'))}</h4></div>
+      </section>
       <section class="panel"><h2>${escape(t('barcode'))}</h2><p class="muted">${escape(t('barcodeHelp'))}</p>
         <label class="field"><span>${escape(t('barcodeFormat'))}</span><select name="barcode-format" id="barcode-format"><option value="">${escape(t('noBarcode'))}</option>${FORMATS.map((format) => `<option value="${format}" ${barcode?.format === format ? 'selected' : ''}>${({ code128: 'Code 128', code39: 'Code 39', ean13: 'EAN-13', ean8: 'EAN-8', qrcode: 'QR', azteccode: 'Aztec' })[format]}</option>`).join('')}</select></label>
         <div id="barcode-fields" ${barcode ? '' : 'hidden'}>
@@ -365,6 +369,17 @@ function renderEditor(card?: Card): void {
     }).catch(() => showNotice('scanFailed', true));
   }
 }
+function updateColorPreview(): void {
+  const form = app.querySelector<HTMLFormElement>('#card-form');
+  const preview = form?.querySelector<HTMLElement>('#color-preview');
+  if (!form || !preview) return;
+  for (const [name, property] of [['color-one', '--color-one'], ['color-two', '--color-two']] as const) {
+    const input = form.querySelector<HTMLInputElement>(`[name="${name}"]`);
+    if (input) preview.style.setProperty(property, input.value);
+  }
+  const title = preview.querySelector('h4');
+  if (title) title.textContent = form.querySelector<HTMLInputElement>('[name="name"]')?.value || t('name');
+}
 function applyBrandColors(): void {
   const form = app.querySelector<HTMLFormElement>('#card-form[data-brand-colors]');
   if (!form || !brands) return;
@@ -380,6 +395,7 @@ function applyBrandColors(): void {
   inputs.forEach((input, index) => { input.value = colors?.[index] ?? (index === 0 ? '#c5ed76' : '#275c4b'); });
   form.dataset.brandColors = Array.from(inputs, (input) => input.value).join();
   if (status) status.textContent = colors ? t('brandColorsApplied') : '';
+  updateColorPreview();
 }
 async function loadBrands(): Promise<void> {
   if (brands || brandsLoading) return brandsLoading;
@@ -517,10 +533,11 @@ app.addEventListener('input', (event) => {
     applyBrandColors();
     if (!brands) void loadBrands();
   }
-  if (input instanceof HTMLInputElement && input.type === 'color') {
+  if (input.name === 'color-one' || input.name === 'color-two') {
     input.closest('form')?.removeAttribute('data-brand-colors');
     document.querySelector('#brand-status')?.replaceChildren();
   }
+  if (input.name === 'name' || input.name === 'color-one' || input.name === 'color-two') updateColorPreview();
   if (input.id === 'search') {
     search = input.value;
     const grid = document.querySelector('#card-grid');
@@ -535,9 +552,10 @@ app.addEventListener('change', (event) => {
   const input = event.target;
   if (!(input instanceof HTMLInputElement || input instanceof HTMLSelectElement)) return;
   if (input.closest('#card-form')) dirty = true;
-  if (input instanceof HTMLInputElement && input.type === 'color') {
+  if (input.name === 'color-one' || input.name === 'color-two') {
     input.closest('form')?.removeAttribute('data-brand-colors');
     document.querySelector('#brand-status')?.replaceChildren();
+    updateColorPreview();
   }
   if (input.id === 'barcode-format') {
     const fields = document.querySelector<HTMLElement>('#barcode-fields');
@@ -595,6 +613,14 @@ app.addEventListener('click', (event) => {
   const target = event.target.closest<HTMLElement>('[data-action]');
   if (!target || busy) return;
   const action = target.dataset.action;
+  if (action === 'swap-colors') {
+    const first = app.querySelector<HTMLInputElement>('[name="color-one"]');
+    const second = app.querySelector<HTMLInputElement>('[name="color-two"]');
+    if (first && second) {
+      [first.value, second.value] = [second.value, first.value];
+      first.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+  }
   if (action === 'new') go('new');
   if (action === 'cancel') go(currentCard() ? `card/${currentCard()?.id}` : '');
   if (action === 'edit') go(`edit/${currentCard()?.id}`);
@@ -687,7 +713,8 @@ const updateSW = registerSW({
   onRegisterError() { showNotice('updateFailed', true); },
 });
 async function start(): Promise<void> {
-  app.textContent = t('loading');
+  const loading = app.querySelector('.startup p');
+  if (loading) loading.textContent = t('loading');
   try {
     store = await WalletStore.open(() => {
       store = undefined;

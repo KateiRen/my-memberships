@@ -9,9 +9,15 @@
     <link rel="icon" type="image/png" href="%BASE_URL%icons/icon-192.png" />
     <link rel="apple-touch-icon" href="%BASE_URL%icons/apple-touch-icon.png" />
     <title>My Memberships</title>
+    <style>
+      .startup { min-height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 24px; padding: 24px; box-sizing: border-box; text-align: center; background: #f6f7f2; color: #20362e; font-family: system-ui, sans-serif; }
+      .startup img { width: min(240px, 65vw); height: auto; }
+      .startup p { margin: 0; }
+      body:has(.startup) { margin: 0; }
+    </style>
   </head>
   <body>
-    <div id="app"><p role="status">Opening your wallet / Wallet wird geöffnet…</p></div>
+    <div id="app"><div class="startup" role="status"><img src="%BASE_URL%icons/icon-512.png" width="512" height="512" alt="" fetchpriority="high"><p>Opening your wallet / Wallet wird geöffnet…</p></div></div>
     <noscript>This local wallet requires JavaScript. / Für diese lokale Wallet ist JavaScript erforderlich.</noscript>
     <script type="module" src="/src/main.ts"></script>
   </body>

@@ -225,7 +225,27 @@ test('all wallet views preserve ID-1 proportions and circular corners at every s
   }
 });
 
-test('large cards show full numbers and contrasting names instead of initials', async ({ page }) => {
+test('startup shows a large app icon before JavaScript loads', async ({ page }) => {
+  let release!: () => void;
+  const ready = new Promise<void>((resolve) => { release = resolve; });
+  await page.route('**/assets/index-*.js', async (route) => {
+    await ready;
+    await route.continue();
+  });
+  try {
+    await page.goto('./', { waitUntil: 'commit' });
+    const icon = page.locator('.startup img');
+    await expect(icon).toBeVisible();
+    const size = await icon.boundingBox();
+    expect(size?.width).toBeGreaterThanOrEqual(200);
+    expect(size?.height).toBe(size?.width);
+    await expect(page.getByRole('status')).toContainText('Opening your wallet');
+  } finally { release(); }
+  await expect(page.locator('.startup')).toHaveCount(0);
+  await expect(page.getByRole('heading', { name: 'Your cards' })).toBeVisible();
+});
+
+test('large cards show full numbers and centered top-left names beside top-right emblems', async ({ page }) => {
   page.on('dialog', (dialog) => dialog.accept());
   const cards = ['#ffffff', '#000000', '#777777'].map((color, index) => ({
     ...locatedCard(`Card ${index} & ${'Long name '.repeat(8)}`),
@@ -262,6 +282,64 @@ test('large cards show full numbers and contrasting names instead of initials', 
     expect(result.contrast).toBeGreaterThanOrEqual(4.5);
     expect(result.fits).toBe(true);
     expect(result.pageFits).toBe(true);
+    const layout = await preview.locator('.card-art').evaluate((element) => {
+      const name = element.querySelector<HTMLElement>('.card-name')!;
+      const emblem = element.querySelector('.card-emblem')!.getBoundingClientRect();
+      const nameBox = name.getBoundingClientRect();
+      const box = element.getBoundingClientRect();
+      return {
+        alignment: getComputedStyle(name).textAlign,
+        sameTop: Math.abs(nameBox.top - emblem.top),
+        rightGap: box.right - emblem.right,
+        nameBeforeEmblem: nameBox.right <= emblem.left,
+      };
+    });
+    expect(layout).toEqual({ alignment: 'center', sameTop: 0, rightGap: 14, nameBeforeEmblem: true });
+  }
+});
+
+test('color preview follows names and colors, swaps palettes, and persists the result', async ({ page }) => {
+  await page.goto('./#new');
+  const name = page.getByRole('textbox', { name: 'Card name', exact: true });
+  const first = page.locator('[name="color-one"]');
+  const second = page.locator('[name="color-two"]');
+  const preview = page.getByRole('img', { name: 'Card preview', exact: true });
+  const gradient = () => preview.evaluate((element) => getComputedStyle(element).backgroundImage);
+  await name.fill('Target');
+  await expect(first).toHaveValue('#cc0000');
+  await expect(preview).toHaveText('Target');
+  await expect.poll(gradient).toBe('linear-gradient(125deg, rgb(204, 0, 0) 0%, rgb(204, 0, 0) 35%, rgb(235, 157, 157) 140%)');
+  const swap = page.getByRole('button', { name: 'Swap brand colors', exact: true });
+  const target = await swap.boundingBox();
+  expect(target?.width).toBeGreaterThanOrEqual(44);
+  expect(target?.height).toBeGreaterThanOrEqual(44);
+  await swap.click();
+  await expect(first).toHaveValue('#eb9d9d');
+  await expect(second).toHaveValue('#cc0000');
+  await expect(page.locator('#brand-status')).toBeEmpty();
+  await expect.poll(gradient).toBe('linear-gradient(125deg, rgb(235, 157, 157) 0%, rgb(235, 157, 157) 35%, rgb(204, 0, 0) 140%)');
+  await name.fill('H&M <shop>');
+  await expect(preview).toHaveText('H&M <shop>');
+  await expect(first).toHaveValue('#eb9d9d');
+  await first.fill('#112233');
+  await expect.poll(gradient).toContain('rgb(17, 34, 51)');
+  await swap.click();
+  await expect(first).toHaveValue('#cc0000');
+  await expect(second).toHaveValue('#112233');
+  await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('0001');
+  await page.getByRole('button', { name: 'Save card', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'H&M <shop>', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#card\//);
+  await page.reload();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  await expect(first).toHaveValue('#cc0000');
+  await expect(second).toHaveValue('#112233');
+  await expect(preview).toHaveText('H&M <shop>');
+  for (const width of [320, 390, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.evaluate(() => { document.documentElement.style.fontSize = '200%'; });
+    await expect(preview).toBeVisible();
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   }
 });
 
@@ -282,6 +360,7 @@ test('brand colors follow new-card names, persist after saving, and work offline
   await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('0001');
   await page.getByRole('button', { name: 'Save card', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'target rewards', exact: true })).toBeVisible();
+  await expect(page).toHaveURL(/#card\//);
   await page.reload();
   await page.getByRole('button', { name: 'Edit', exact: true }).click();
   await expect(first).toHaveValue('#cc0000');
@@ -353,6 +432,7 @@ test('compact previews persist offline, use exactly the brand colors, and keep c
   )).toBe(true);
   await page.getByRole('link', { name: 'My wallet', exact: true }).click();
   const fullSize = await page.locator('#all-cards .membership-card').first().boundingBox();
+  const largeGradient = await page.locator('#all-cards .card-art').first().evaluate((element) => getComputedStyle(element).backgroundImage);
   if (!fullSize) throw new Error('Standard card is not visible');
   await page.getByRole('link', { name: 'Settings', exact: true }).click();
   await display.selectOption('compact');
@@ -365,7 +445,7 @@ test('compact previews persist offline, use exactly the brand colors, and keep c
   expect(await previews.first().evaluate((element) => {
     const style = getComputedStyle(element);
     return [style.backgroundColor, style.color, style.backgroundImage, element.textContent];
-  })).toEqual(['rgb(17, 34, 51)', 'rgb(68, 85, 102)', 'none', 'Alpha']);
+  })).toEqual(['rgba(0, 0, 0, 0)', 'rgb(68, 85, 102)', largeGradient, 'Alpha']);
   const smallSize = await previews.first().boundingBox();
   if (!smallSize) throw new Error('Compact card is not visible');
   expect(smallSize.height).toBeLessThan(fullSize.height / 2);
