@@ -4,8 +4,10 @@ import { readFile } from 'node:fs/promises';
 import sharp from 'sharp';
 
 async function mockCamera(page: Page, format?: BarcodeFormat, value = ''): Promise<void> {
-  const png = format ? await sharp(Buffer.from(barcodeSvg({ format, value }))).png().toBuffer()
-    : await sharp({ create: { width: 640, height: 480, channels: 4, background: '#ffffff' } }).png().toBuffer();
+  const code = format ? await sharp(Buffer.from(barcodeSvg({ format, value })))
+    .resize({ width: 600, height: 440, fit: 'inside', withoutEnlargement: true, kernel: 'nearest' }).png().toBuffer() : undefined;
+  const frame = sharp({ create: { width: 1920, height: 1080, channels: 4, background: '#ffffff' } });
+  const png = await (code ? frame.composite([{ input: code, gravity: 'centre' }]) : frame).png().toBuffer();
   await page.addInitScript((url) => {
     const image = new Image();
     image.src = url;
@@ -17,10 +19,13 @@ async function mockCamera(page: Page, format?: BarcodeFormat, value = ''): Promi
     Object.defineProperty(HTMLVideoElement.prototype, 'videoWidth', { configurable: true, get: () => image.naturalWidth });
     Object.defineProperty(HTMLVideoElement.prototype, 'videoHeight', { configurable: true, get: () => image.naturalHeight });
     Object.defineProperty(HTMLVideoElement.prototype, 'readyState', { configurable: true, get: () => 4 });
-    const draw: (this: CanvasRenderingContext2D, source: CanvasImageSource, x: number, y: number, width: number, height: number) => void = CanvasRenderingContext2D.prototype.drawImage;
+    const draw = CanvasRenderingContext2D.prototype.drawImage;
     Object.defineProperty(CanvasRenderingContext2D.prototype, 'drawImage', { configurable: true,
-      value: function (this: CanvasRenderingContext2D, source: CanvasImageSource, x: number, y: number, width: number, height: number) {
-        draw.call(this, source instanceof HTMLVideoElement ? image : source, x, y, width, height);
+      value: function (this: CanvasRenderingContext2D, source: CanvasImageSource, sx: number, sy: number, sw: number, sh: number, dx: number, dy: number, dw: number, dh: number) {
+        if (source instanceof HTMLVideoElement) {
+          document.documentElement.dataset.cameraCrop = JSON.stringify([sx, sy, sw, sh, dw, dh]);
+        }
+        draw.call(this, source instanceof HTMLVideoElement ? image : source, sx, sy, sw, sh, dx, dy, dw, dh);
       },
     });
     Object.defineProperty(navigator, 'mediaDevices', { configurable: true, value: {
@@ -49,6 +54,7 @@ for (const [format, value] of [
     await expect(page.locator('[name="barcode-value"]')).toHaveValue(value.replace(/\r\n?/g, '\n'));
     await expect(page.locator('#same-number')).not.toBeChecked();
     await expect(page.locator('html')).toHaveAttribute('data-camera-stopped', 'true');
+    await expect(page.locator('.camera-capture')).toBeHidden();
     await page.getByRole('textbox', { name: 'Card name', exact: true }).fill('Target');
     await expect(page.locator('[name="color-one"]')).toHaveValue('#cc0000');
     await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('00042');
@@ -85,6 +91,45 @@ for (const [format, value] of [
     expect(await page.locator('.barcode-image').innerHTML()).toBe(svg);
   });
 }
+
+test('camera zoom and target guide stay aligned with the decoded preview on narrow screens', async ({ page }) => {
+  await mockCamera(page);
+  await page.goto('./#new');
+  const capture = page.locator('.camera-capture');
+  const zoom = page.getByRole('slider', { name: 'Camera zoom' });
+  await expect(capture).toBeVisible();
+  await expect(zoom).toHaveValue('2');
+  await expect(page.locator('#scan-guide')).toContainText('inside the frame');
+  for (const [width, height, value] of [[320, 800, 2], [390, 844, 3], [844, 390, 1]]) {
+    await page.setViewportSize({ width: width!, height: height! });
+    await zoom.fill(String(value));
+    await expect(page.locator('.camera-zoom output')).toHaveText(`${value}×`);
+    await expect.poll(() => page.evaluate(() => {
+      const video = document.querySelector<HTMLVideoElement>('#camera-panel video')!;
+      const zoom = document.querySelector<HTMLInputElement>('#scan-zoom')!.valueAsNumber;
+      const aspect = video.clientWidth / video.clientHeight;
+      const w = Math.min(1920, 1080 * aspect) / zoom;
+      const h = Math.min(1080, 1920 / aspect) / zoom;
+      const scale = Math.min(1, 1280 / Math.max(w, h));
+      const expected = [(1920 - w) / 2, (1080 - h) / 2, w, h, Math.round(w * scale), Math.round(h * scale)];
+      const actual: number[] = JSON.parse(document.documentElement.dataset.cameraCrop ?? '[]');
+      return expected.every((value, index) => Math.abs(value - (actual[index] ?? -1)) < 0.01);
+    })).toBe(true);
+    expect(await capture.evaluate((element) => {
+      const viewport = element.querySelector('.camera-viewport')!.getBoundingClientRect();
+      const target = element.querySelector('.camera-target')!.getBoundingClientRect();
+      return target.left > viewport.left && target.top > viewport.top
+        && target.right < viewport.right && target.bottom < viewport.bottom;
+    })).toBe(true);
+    expect(await page.locator('#camera-panel video').evaluate((element) => {
+      return new DOMMatrix(getComputedStyle(element).transform).a;
+    })).toBe(value);
+    expect(await zoom.evaluate((element) => element.getBoundingClientRect().height)).toBeGreaterThanOrEqual(44);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  }
+  await page.getByRole('button', { name: 'Enter manually', exact: true }).click();
+  await expect(capture).toBeHidden();
+});
 
 test('camera permission denial leaves manual entry available', async ({ page }) => {
   await page.addInitScript(() => {
