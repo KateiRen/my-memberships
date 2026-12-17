@@ -19,7 +19,7 @@ The primary experience is using a phone at the store, either in a mobile browser
 - An optional user-entered category with suggestions from categories already in the wallet. Dedicated category management, favorites, and custom ordering are deferred.
 - Store the three-way display preference locally in IndexedDB, separately from wallet backups. Default to large cards and honor the previous compact-preview preference when no new display preference exists.
 - Optional saved locations captured from the device when viewing a saved card with location enabled. No manual coordinate entry. Labels remain editable and saved locations can be removed. Map selection and address search are deferred; creating a card must not require a location or location permission.
-- Manual barcode entry with an explicit format selector. Initially support Code 128, Code 39, EAN-13, EAN-8, QR, and Aztec. Default the barcode value to the membership number while allowing a separate value. Validate the selected format rather than guessing it or silently substituting another format. Cards without a barcode remain valid.
+- Manual barcode entry with an explicit format selector. Initially support Code 128, Code 39, EAN-13, EAN-8, QR, and Aztec. Default the barcode value to the membership number while allowing a separate value. Show a responsive code preview when creating or editing a card, updating it when the format or effective value changes. Invalid values replace the preview with a localized validation hint; selecting no barcode hides it. Validate the selected format rather than guessing it or silently substituting another format. Cards without a barcode remain valid.
 
 ## Decision: local-first PWA
 

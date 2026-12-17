@@ -353,6 +353,7 @@ function renderEditor(card?: Card): void {
           <label class="checkbox"><input type="checkbox" id="same-number" ${sameNumber ? 'checked' : ''}>${escape(t('sameNumber'))}</label>
           <label class="field"><span>${escape(t('barcodeValue'))}</span><textarea name="barcode-value" rows="2" maxlength="1024" ${sameNumber ? 'readonly' : ''}>${escape(barcode?.value ?? membershipBarcodeValue(card?.number ?? ''))}</textarea></label>
           <p class="hint">${escape(t('eanHelp'))}</p>
+          <div id="barcode-preview" hidden></div>
         </div>
       </section>
       <section class="panel"><h2>${escape(t('locations'))}</h2><p class="muted">${escape(t('locationHelp'))}</p>
@@ -360,14 +361,46 @@ function renderEditor(card?: Card): void {
       </section>
       <div class="form-actions"><button type="submit" class="button primary">${escape(t('save'))}</button>${button('cancel', escape(t('cancel')))}</div>
     </form>`);
+  updateBarcodePreview();
   if (!card) {
     void loadBrands();
     const host = app.querySelector<HTMLElement>('#camera-panel')!;
     const form = app.querySelector<HTMLFormElement>('#card-form')!;
     void import('./camera').then(({ mountCamera }) => {
-      if (host.isConnected) stopCamera = mountCamera(host, form, language, t, () => { dirty = true; }, !dirty);
+      if (host.isConnected) stopCamera = mountCamera(host, form, language, t, () => { dirty = true; updateBarcodePreview(); }, !dirty);
     }).catch(() => showNotice('scanFailed', true));
   }
+}
+function readBarcode(form: HTMLFormElement): Card['barcode'] {
+  const data = new FormData(form);
+  const selected = String(data.get('barcode-format') ?? '');
+  if (!selected) return null;
+  const format = FORMATS.find((format) => format === selected);
+  if (!format) throw new WalletError('invalidBarcode');
+  const original = decodeURIComponent(form.dataset.barcodeValue ?? '');
+  const entered = String(data.get('barcode-value') ?? '');
+  const value = form.querySelector<HTMLInputElement>('#same-number')?.checked
+    ? membershipBarcodeValue(String(data.get('number') ?? ''))
+    : entered === original.replace(/\r\n?/g, '\n') ? original : entered;
+  return { format, value };
+}
+function updateBarcodePreview(): void {
+  const form = app.querySelector<HTMLFormElement>('#card-form');
+  const preview = form?.querySelector<HTMLElement>('#barcode-preview');
+  if (!form || !preview) return;
+  preview.replaceChildren();
+  preview.hidden = true;
+  try {
+    const barcode = readBarcode(form);
+    if (!barcode) return;
+    preview.classList.toggle('matrix', barcode.format === 'qrcode' || barcode.format === 'azteccode');
+    const svg = barcodeSvg(barcode);
+    preview.innerHTML = `<p class="hint">${escape(t('barcodePreview'))}</p><div class="barcode-image" role="img" aria-label="${escape(t('barcodePreview'))}: ${escape(barcode.value)}">${svg}</div>`;
+  } catch (error) {
+    if (!(error instanceof WalletError) || error.code !== 'invalidBarcode') { report(error); return; }
+    preview.innerHTML = `<p class="hint danger" role="alert">${escape(t('invalidBarcode'))}</p>`;
+  }
+  preview.hidden = false;
 }
 function updateColorPreview(): void {
   const form = app.querySelector<HTMLFormElement>('#card-form');
@@ -471,12 +504,7 @@ function readForm(form: HTMLFormElement): Card {
   const data = new FormData(form);
   const value = (name: string) => String(data.get(name) ?? '');
   const existing = currentCard();
-  const format = value('barcode-format');
   const number = value('number');
-  const original = decodeURIComponent(form.dataset.barcodeValue ?? '');
-  const entered = value('barcode-value');
-  const barcodeValue = form.querySelector<HTMLInputElement>('#same-number')?.checked ? membershipBarcodeValue(number)
-    : entered === original.replace(/\r\n?/g, '\n') ? original : entered;
   return validateCard({
     id: existing?.id ?? crypto.randomUUID(), name: value('name').trim(), number,
     description: value('description'), category: value('category').trim(),
@@ -487,7 +515,7 @@ function readForm(form: HTMLFormElement): Card {
       if (!location) throw new WalletError('invalidCard');
       return { ...location, label: row.querySelector<HTMLInputElement>('[name="location-label"]')?.value ?? '' };
     }),
-    barcode: format ? { format, value: barcodeValue } : null,
+    barcode: readBarcode(form),
   });
 }
 async function commit(cards: Card[]): Promise<void> {
@@ -547,6 +575,7 @@ app.addEventListener('input', (event) => {
     const barcode = document.querySelector<HTMLTextAreaElement>('[name="barcode-value"]');
     if (barcode) barcode.value = membershipBarcodeValue(input.value);
   }
+  if (input.name === 'number' || input.name === 'barcode-value') updateBarcodePreview();
 });
 app.addEventListener('change', (event) => {
   const input = event.target;
@@ -568,6 +597,7 @@ app.addEventListener('change', (event) => {
       if (input.checked) barcode.value = membershipBarcodeValue(document.querySelector<HTMLInputElement>('[name="number"]')?.value ?? '');
     }
   }
+  if (input.id === 'barcode-format' || input.id === 'same-number') updateBarcodePreview();
   if (input.id === 'language') void run(async () => {
     if (input.value !== 'en' && input.value !== 'de') return;
     if (!store) throw new WalletError('storage');

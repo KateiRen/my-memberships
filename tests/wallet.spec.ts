@@ -894,6 +894,49 @@ test('mobile create, edit, search, reload, and delete preserve card details', as
   await page.getByRole('button', { name: 'Delete card', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'All your memberships. One little wallet.' })).toBeVisible();
 });
+test('editing previews the selected barcode and effective value without saving', async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 740 });
+  await page.goto('./');
+  await addCard(page);
+  const savedSvg = await page.locator('.barcode-image').innerHTML();
+  await page.getByRole('button', { name: 'Edit', exact: true }).click();
+  const preview = page.locator('#barcode-preview');
+  const expectPreview = async (format: BarcodeFormat, value: string) => {
+    const expected = await page.evaluate((markup) => {
+      const container = document.createElement('div');
+      container.innerHTML = markup;
+      return container.innerHTML;
+    }, barcodeSvg({ format, value }));
+    await expect(preview.locator('svg')).toBeVisible();
+    await expect(preview.locator('.barcode-image')).toHaveJSProperty('innerHTML', expected);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
+  };
+  await expectPreview('code128', '00123456789');
+  await page.locator('#barcode-format').selectOption('qrcode');
+  await expectPreview('qrcode', '00123456789');
+  const bounds = await preview.locator('svg').boundingBox();
+  if (!bounds) throw new Error('Preview not visible');
+  expect(Math.abs(bounds.width - bounds.height)).toBeLessThanOrEqual(1);
+  expect(bounds.width).toBeLessThanOrEqual(260);
+  await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill(' 00 42 ');
+  await expectPreview('qrcode', '0042');
+  await page.locator('#same-number').uncheck();
+  await page.locator('[name="barcode-value"]').fill('Separate value');
+  await expectPreview('qrcode', 'Separate value');
+  await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('9638 5074');
+  await expectPreview('qrcode', 'Separate value');
+  await page.locator('#barcode-format').selectOption('ean8');
+  await expect(preview.getByRole('alert')).toContainText('cannot be encoded');
+  await expect(preview.locator('svg')).toHaveCount(0);
+  await page.locator('#same-number').check();
+  await expectPreview('ean8', '96385074');
+  await page.locator('#barcode-format').selectOption('');
+  await expect(preview).toBeHidden();
+  await expect(preview.locator('svg')).toHaveCount(0);
+  await page.reload();
+  await expect(page.locator('#barcode-format')).toHaveValue('code128');
+  await expect(preview.locator('.barcode-image')).toHaveJSProperty('innerHTML', savedSvg);
+});
 for (const format of ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode']) {
   test(`${format} preserves membership spacing across save, reload, and edit`, async ({ page }) => {
     const number = format === 'ean13' ? '4006  3813 3393 1' : format === 'ean8' ? '9638  5074' : ' 00  1234 ';
@@ -903,6 +946,8 @@ for (const format of ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode
     await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill(number);
     await page.locator('#barcode-format').selectOption(format);
     await expect(page.locator('[name="barcode-value"]')).toHaveValue(compact);
+    await expect(page.locator('#barcode-preview svg')).toBeVisible();
+    const previewSvg = await page.locator('#barcode-preview .barcode-image').innerHTML();
     await page.getByRole('button', { name: 'Save card', exact: true }).click();
     await expect(page.locator('.barcode-image svg')).toBeVisible();
     await expect(page.locator('.detail-title')).toHaveText('Spaced membership');
@@ -917,6 +962,7 @@ for (const format of ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode
       expect(bounds.width).toBeLessThanOrEqual(260);
     }
     const svg = await page.locator('.barcode-image').innerHTML();
+    expect(previewSvg).toBe(svg);
     await page.reload();
     expect(await page.locator('dd.mono').textContent()).toBe(number);
     expect(await page.locator('.barcode-value').textContent()).toBe(number);
