@@ -48,7 +48,9 @@ Opening a card shows its name immediately followed by the barcode or QR code, wi
 
 ## Adding a card with the camera
 
-Adding a new card opens the rear camera and looks for QR, Aztec, Code 128, Code 39, EAN-13, or EAN-8 codes. Camera access and decoding stay on the device; frames and decoded values are not uploaded. The local decoder also works offline after the app is ready for offline use. Camera-specific code and translations are loaded only for new-card scanning, not when opening the wallet or an existing card.
+Adding a new card opens the rear camera and looks for QR, Aztec, Code 128, Code 39, ITF (Interleaved 2 of 5), EAN-13, or EAN-8 codes. Camera access and decoding stay on the device; frames and decoded values are not uploaded. The local decoder also works offline after the app is ready for offline use. Camera-specific code and translations are loaded only for new-card scanning, not when opening the wallet or an existing card.
+
+ITF is also available for manual entry and live previews. It requires an even number of ASCII digits (2–500); leading zeros are preserved, and no check digit or padding is added automatically.
 
 After detection, capture stops and the editor shows the exact decoded payload and detected format. Add the card name, review the fields, and save explicitly; scanning never saves a card by itself. Text up to 200 characters also fills the membership-number field. Longer QR text needs a separate membership number. The custom barcode field retains spaces, leading zeros, Unicode, and line breaks independently of the membership number. Saving, editing, backup, and restore preserve that payload. The regenerated code uses the detected symbology and content, not necessarily the original code's visual layout or error-correction settings. Existing format and size limits still apply; invalid values are rejected rather than converted to another format.
 

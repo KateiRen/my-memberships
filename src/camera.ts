@@ -3,7 +3,7 @@ import type { MessageKey } from './i18n';
 import { startScanner } from './scanner';
 
 const en = {
-  scanCard: 'Scan your card', scanHelp: 'Point the rear camera at a QR, Aztec, Code 128, Code 39, EAN-13, or EAN-8 code. Scanning stays on this device.',
+  scanCard: 'Scan your card', scanHelp: 'Point the rear camera at a QR, Aztec, Code 128, Code 39, ITF (Interleaved 2 of 5), EAN-13, or EAN-8 code. Scanning stays on this device.',
   cameraPreview: 'Live camera preview', scanAgain: 'Scan with camera', manualEntry: 'Enter manually',
   scanLooking: 'Looking for a code. You can also enter the card manually.',
   scanCaptured: 'Code captured. Review its value and format, add a card name, then save. Long QR text needs a separate membership number.',
@@ -14,7 +14,7 @@ const en = {
   cameraZoom: 'Camera zoom',
 };
 const de: Record<keyof typeof en, string> = {
-  scanCard: 'Karte scannen', scanHelp: 'Richte die Rückkamera auf einen QR-, Aztec-, Code-128-, Code-39-, EAN-13- oder EAN-8-Code. Der Scan bleibt auf diesem Gerät.',
+  scanCard: 'Karte scannen', scanHelp: 'Richte die Rückkamera auf einen QR-, Aztec-, Code-128-, Code-39-, ITF- (Interleaved 2 of 5), EAN-13- oder EAN-8-Code. Der Scan bleibt auf diesem Gerät.',
   cameraPreview: 'Live-Kameravorschau', scanAgain: 'Mit Kamera scannen', manualEntry: 'Manuell eingeben',
   scanLooking: 'Code wird gesucht. Du kannst die Karte auch manuell eingeben.',
   scanCaptured: 'Code erkannt. Prüfe Wert und Format, ergänze den Kartennamen und speichere. Lange QR-Texte benötigen eine separate Mitgliedsnummer.',

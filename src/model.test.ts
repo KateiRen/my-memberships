@@ -73,6 +73,7 @@ describe('wallet data and backups', () => {
 });
 describe('barcodes', () => {
   it.each([
+    ['interleaved2of5', ' 00  1234 '],
     ['code128', ' 00  1234 '], ['code39', ' 00  AB12 '], ['ean13', '4006 3813 3393 1'], ['ean8', '9638 5074'], ['qrcode', ' 00\u00a012 34 '], ['azteccode', ' 00\u00a012 34 '],
   ] as const)('preserves membership spacing but encodes %s without whitespace, including restored cards', (format, number) => {
     const compact = number.replace(/\s/g, '');
@@ -95,6 +96,7 @@ describe('barcodes', () => {
     expect(barcodeSvg(card.barcode!)).toBe(barcodeSvg({ format, value }));
   });
   it.each([
+    ['interleaved2of5', '00'], ['interleaved2of5', '001234'], ['interleaved2of5', '0'.repeat(500)],
     ['code128', '001234'], ['code39', 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789 -.$/+%'],
     ['code39', 'A'.repeat(500)], ['ean13', '4006381333931'], ['ean8', '96385074'], ['qrcode', 'membership:00123'],
     ['azteccode', 'membership:00123'], ['azteccode', 'é'.repeat(512)],
@@ -102,6 +104,9 @@ describe('barcodes', () => {
     expect(barcodeSvg({ format, value })).toContain('<svg');
   });
   it.each([
+    ['interleaved2of5', ''], ['interleaved2of5', '1'], ['interleaved2of5', '00123'],
+    ['interleaved2of5', '12AB'], ['interleaved2of5', '12 34'], ['interleaved2of5', '１２'],
+    ['interleaved2of5', '0'.repeat(502)],
     ['ean13', '4006381333932'], ['ean13', '123'], ['ean8', '96385075'], ['code128', ''], ['code128', '🐈'],
     ['code128', 'a'.repeat(81)], ['code39', ''], ['code39', 'abc'], ['code39', 'ABC*123'],
     ['code39', 'ABC_123'], ['code39', 'Ä'], ['code39', 'A'.repeat(501)], ['qrcode', 'é'.repeat(513)],

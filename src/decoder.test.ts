@@ -9,6 +9,9 @@ test.each([
   ['azteccode', ' 00 1234 é '],
   ['code128', ' 000123456789 '],
   ['code39', 'AB-00042'],
+  ['interleaved2of5', '00'],
+  ['interleaved2of5', '0012'],
+  ['interleaved2of5', '001234567890'],
   ['ean13', '4006381333931'],
   ['ean8', '96385074'],
 ] satisfies [BarcodeFormat, string][])('decodes %s with its exact payload and format', async (format, value) => {

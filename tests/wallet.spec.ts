@@ -45,6 +45,7 @@ for (const [format, value] of [
   ['qrcode', '00042'], ['qrcode', ' https://example.test/card\r\nMüller & Sons '],
   ['qrcode', 'x'.repeat(201)], ['azteccode', ' 00 1234 é '], ['code128', ' 000123456789 '],
   ['code39', 'AB-00042'], ['ean13', '4006381333931'], ['ean8', '96385074'],
+  ['interleaved2of5', '001234567890'],
 ] satisfies [BarcodeFormat, string][]) {
   test(`camera captures ${format} (${value.length} characters) and preserves its reviewed payload`, async ({ page }) => {
     await mockCamera(page, format, value);
@@ -930,6 +931,16 @@ test('editing previews the selected barcode and effective value without saving',
   await expect(preview.locator('svg')).toHaveCount(0);
   await page.locator('#same-number').check();
   await expectPreview('ean8', '96385074');
+  await page.locator('#barcode-format').selectOption({ label: 'ITF (Interleaved 2 of 5)' });
+  await expectPreview('interleaved2of5', '96385074');
+  await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('00123');
+  await expect(preview.getByRole('alert')).toContainText('cannot be encoded');
+  await expect(preview.locator('svg')).toHaveCount(0);
+  await page.getByRole('button', { name: 'Save card', exact: true }).click();
+  await expect(page.locator('.notice.error')).toContainText('cannot be encoded');
+  await expect(page.locator('#barcode-format')).toHaveValue('interleaved2of5');
+  await page.getByRole('textbox', { name: 'Membership number', exact: true }).fill('001234');
+  await expectPreview('interleaved2of5', '001234');
   await page.locator('#barcode-format').selectOption('');
   await expect(preview).toBeHidden();
   await expect(preview.locator('svg')).toHaveCount(0);
@@ -937,7 +948,7 @@ test('editing previews the selected barcode and effective value without saving',
   await expect(page.locator('#barcode-format')).toHaveValue('code128');
   await expect(preview.locator('.barcode-image')).toHaveJSProperty('innerHTML', savedSvg);
 });
-for (const format of ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode']) {
+for (const format of ['code128', 'code39', 'interleaved2of5', 'ean13', 'ean8', 'qrcode', 'azteccode']) {
   test(`${format} preserves membership spacing across save, reload, and edit`, async ({ page }) => {
     const number = format === 'ean13' ? '4006  3813 3393 1' : format === 'ean8' ? '9638  5074' : ' 00  1234 ';
     const compact = number.replace(/\s/g, '');

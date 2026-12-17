@@ -1,6 +1,6 @@
-import { code128, code39, ean13, ean8, qrcode, azteccode, drawingSVG } from 'bwip-js/generic';
+import { code128, code39, interleaved2of5, ean13, ean8, qrcode, azteccode, drawingSVG } from 'bwip-js/generic';
 
-export const FORMATS = ['code128', 'code39', 'ean13', 'ean8', 'qrcode', 'azteccode'] as const;
+export const FORMATS = ['code128', 'code39', 'interleaved2of5', 'ean13', 'ean8', 'qrcode', 'azteccode'] as const;
 export type BarcodeFormat = typeof FORMATS[number];
 export type Language = 'en' | 'de';
 export interface Location { label: string; latitude: number; longitude: number }
@@ -37,6 +37,7 @@ export function validateBarcode(barcode: NonNullable<Card['barcode']>): void {
   if ((barcode.format === 'qrcode' || barcode.format === 'azteccode') && new TextEncoder().encode(barcode.value).length > 1024) throw new WalletError('invalidBarcode');
   if (barcode.format === 'code128' && (!/^[\x20-\x7e]+$/.test(barcode.value) || barcode.value.length > 80)) throw new WalletError('invalidBarcode');
   if (barcode.format === 'code39' && (!/^[A-Z0-9 .$/+%-]+$/.test(barcode.value) || barcode.value.length > 500)) throw new WalletError('invalidBarcode');
+  if (barcode.format === 'interleaved2of5' && (!/^(?:[0-9]{2})+$/.test(barcode.value) || barcode.value.length > 500)) throw new WalletError('invalidBarcode');
   if (barcode.format === 'ean13' || barcode.format === 'ean8') {
     const digits = barcode.format === 'ean13' ? 13 : 8;
     if (!new RegExp(`^\\d{${digits}}$`).test(barcode.value)) throw new WalletError('invalidBarcode');
@@ -50,7 +51,7 @@ export function validateBarcode(barcode: NonNullable<Card['barcode']>): void {
 export function barcodeSvg(barcode: NonNullable<Card['barcode']>): string {
   validateBarcode(barcode);
   try {
-    const render = { code128, code39, ean13, ean8, qrcode, azteccode }[barcode.format];
+    const render = { code128, code39, interleaved2of5, ean13, ean8, qrcode, azteccode }[barcode.format];
     return render({
       bcid: barcode.format, text: barcode.value, scale: 3,
       ...(barcode.format === 'qrcode' || barcode.format === 'azteccode' ? {} : { height: 18 }),
